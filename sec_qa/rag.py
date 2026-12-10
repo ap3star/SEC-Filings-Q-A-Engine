@@ -15,11 +15,32 @@ SYSTEM = (
 )
 
 
+# Common alternate names, matched case-insensitively as whole words.
+ALIASES = {
+    "GOOGL": ["google"], "META": ["meta", "facebook"], "AMZN": ["amazon.com", "aws"],
+    "JPM": ["jpmorgan", "jp morgan", "chase"], "BAC": ["bofa", "bank of america corp"],
+    "GS": ["goldman"], "JNJ": ["j&j", "johnson and johnson"], "UNH": ["unitedhealth group"],
+    "XOM": ["exxon", "exxonmobil"], "KO": ["coke"], "PG": ["p&g", "procter and gamble"],
+    "HD": ["the home depot"], "NFLX": ["netflix inc"], "V": ["visa inc"],
+    "TSLA": ["tesla motors"], "DIS": ["walt disney"], "WMT": ["wal-mart"],
+}
+
+
+def _contains(text: str, phrase: str, flags: int = re.IGNORECASE) -> bool:
+    return re.search(rf"(?<![\w&]){re.escape(phrase)}(?![\w&])", text, flags) is not None
+
+
 def detect_tickers(question: str) -> list[str]:
-    q = question.lower()
+    """Tickers of companies mentioned by name, alias, or (uppercase) symbol.
+
+    Symbols are matched case-sensitively and single-letter symbols are skipped so
+    ordinary words ("v", "ba") don't trigger a company filter.
+    """
     found = []
     for t, name in COMPANIES.items():
-        if re.search(rf"\b{re.escape(name.lower())}\b", q) or re.search(rf"\b{t.lower()}\b", q):
+        names = [name, *ALIASES.get(t, [])]
+        if any(_contains(question, n) for n in names) or (
+                len(t) > 1 and _contains(question, t, 0)):
             found.append(t)
     return found
 

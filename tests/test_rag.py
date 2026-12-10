@@ -20,3 +20,15 @@ def test_build_query_applies_filters_to_both_legs():
 def test_format_passages_numbers_from_one():
     hit = dict(ticker="A", doc_type="10-K", period="FY1", section="Item 1", text="x")
     assert format_passages([hit]).startswith("[1] (A 10-K FY1 Item 1)")
+
+
+def test_detect_tickers_aliases_and_case():
+    assert detect_tickers("How does Google compare with Facebook?") == ["GOOGL", "META"]
+    assert detect_tickers("What are J&J's litigation risks?") == ["JNJ"]
+    assert detect_tickers("Exxon vs Chevron capex") == ["XOM", "CVX"]
+
+
+def test_detect_tickers_ignores_lowercase_symbols_and_substrings():
+    assert detect_tickers("what is v and why ba or ko") == []
+    assert detect_tickers("Tell me about metaphors and visas") == []
+    assert detect_tickers("BA deliveries and the KO dividend") == ["KO", "BA"]
