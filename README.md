@@ -46,10 +46,11 @@ templates), each labeled with the expected ticker, form, and 10-K item.
 - **Recall@k**: an expected-ticker, expected-section chunk is among the retrieved passages.
 - **Accuracy**: LLM-judged against a `reference` answer. Generated questions have
   `reference: null` and are skipped here until you fill in references (`accuracy_n` reports how many were graded).
+- **Citation precision**: share of cited passages that come from the expected company and form.
 - **Hallucination rate**: share of non-abstaining answers where an LLM judge finds a claim
   unsupported by the cited passages (uncited answers count as hallucinated).
 
 ## Status
 
-Minimal but functional. Known gaps: only the latest 10-K per company, no table-aware
+Minimal but functional. Extraction drops revenue/guidance items whose evidence quote is not verbatim in the retrieved passages (or whose amount is absent from its evidence). Known gaps: only the latest 10-K per company, no table-aware
 parsing of financial statements, no reranker.

@@ -43,6 +43,14 @@ def retrieval_hit(q: dict, retrieved: list[dict]) -> bool:
                and h["section"] == q["section"] for h in retrieved)
 
 
+def citation_precision(q: dict, citations: list[dict]) -> float | None:
+    """Share of cited passages from the expected ticker and doc type (None if no citations)."""
+    if not citations:
+        return None
+    ok = sum(c["ticker"] == q["ticker"] and c["doc_type"] == q["doc_type"] for c in citations)
+    return ok / len(citations)
+
+
 def is_abstention(answer: str) -> bool:
     return ABSTAIN in answer.lower().replace("’", "'")
 
@@ -74,6 +82,7 @@ def summarize(rows: list[dict]) -> dict:
     n = len(rows)
     graded = [r for r in rows if r["correct"] is not None]
     answered = [r for r in rows if not r["abstained"]]
+    cited = [r for r in rows if r.get("citation_precision") is not None]
     return {
         "n": n,
         "recall_at_k": sum(r["retrieval_hit"] for r in rows) / n if n else 0.0,
@@ -81,6 +90,8 @@ def summarize(rows: list[dict]) -> dict:
         "accuracy_n": len(graded),
         "hallucination_rate": (sum(r["hallucinated"] for r in answered) / len(answered))
         if answered else 0.0,
+        "citation_precision": (sum(r["citation_precision"] for r in cited) / len(cited))
+        if cited else None,
         "abstention_rate": 1 - len(answered) / n if n else 0.0,
     }
 
@@ -95,6 +106,7 @@ def run_eval(path: Path = QUESTIONS_PATH, limit: int | None = None, k: int = 8) 
             "id": q["id"],
             "retrieval_hit": retrieval_hit(q, res["retrieved"]),
             "abstained": abstained,
+            "citation_precision": citation_precision(q, res["citations"]),
             "correct": judge_accuracy(q["question"], res["answer"], q["reference"])
             if q.get("reference") else None,
             "hallucinated": (not abstained) and (not cited or judge_hallucination(res["answer"], cited)),

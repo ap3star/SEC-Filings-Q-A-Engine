@@ -32,3 +32,16 @@ def test_summarize_metrics():
     assert s["recall_at_k"] == 0.75
     assert s["accuracy"] == 0.5 and s["accuracy_n"] == 2
     assert abs(s["hallucination_rate"] - 1 / 3) < 1e-9
+
+
+def test_citation_precision():
+    from sec_qa.evaluate import citation_precision
+    q = {"ticker": "AAPL", "doc_type": "10-K"}
+    assert citation_precision(q, []) is None
+    cites = [{"ticker": "AAPL", "doc_type": "10-K"}, {"ticker": "MSFT", "doc_type": "10-K"}]
+    assert citation_precision(q, cites) == 0.5
+    rows = [{"retrieval_hit": True, "abstained": False, "correct": None,
+             "hallucinated": False, "citation_precision": 0.5},
+            {"retrieval_hit": True, "abstained": True, "correct": None,
+             "hallucinated": False, "citation_precision": None}]
+    assert summarize(rows)["citation_precision"] == 0.5
