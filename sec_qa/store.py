@@ -47,12 +47,15 @@ def index_chunks(chunks: list[Chunk], batch: int = 64, recreate: bool = False) -
 
 
 def build_query(question: str, vector: list[float], k: int,
-                tickers: list[str] | None = None, doc_type: str | None = None) -> dict:
+                tickers: list[str] | None = None, doc_type: str | None = None,
+                periods: list[str] | None = None) -> dict:
     filters = []
     if tickers:
         filters.append({"terms": {"ticker": tickers}})
     if doc_type:
         filters.append({"term": {"doc_type": doc_type}})
+    if periods:
+        filters.append({"terms": {"period": periods}})
     return {
         "size": k,
         "query": {"bool": {"must": [{"match": {"text": {"query": question, "boost": 0.4}}}],
@@ -64,7 +67,7 @@ def build_query(question: str, vector: list[float], k: int,
 
 
 def search(question: str, k: int = 8, tickers: list[str] | None = None,
-           doc_type: str | None = None) -> list[dict]:
-    body = build_query(question, embed_query(question), k, tickers, doc_type)
+           doc_type: str | None = None, periods: list[str] | None = None) -> list[dict]:
+    body = build_query(question, embed_query(question), k, tickers, doc_type, periods)
     res = client().search(index=ES_INDEX, **body)
     return [{**h["_source"], "score": h["_score"]} for h in res["hits"]["hits"]]

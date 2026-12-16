@@ -15,6 +15,7 @@ transcripts .txt ┘                                   └─ eval:    recall@k,
 ```
 
 Retrieval is hybrid: BM25 (`match`) plus cosine kNN over `text-embedding-3-small`
+Explicit periods ("Q2 2025", "FY2024") and source types ("earnings call", "10-K") in a question become filters, falling back to unfiltered search if nothing matches.
 vectors, filtered by ticker when a company is mentioned in the question.
 
 ## Quick start

@@ -32,3 +32,24 @@ def test_detect_tickers_ignores_lowercase_symbols_and_substrings():
     assert detect_tickers("what is v and why ba or ko") == []
     assert detect_tickers("Tell me about metaphors and visas") == []
     assert detect_tickers("BA deliveries and the KO dividend") == ["KO", "BA"]
+
+
+def test_detect_periods_formats():
+    from sec_qa.rag import detect_periods
+    assert detect_periods("Apple Q2 2025 guidance") == ["2025Q2"]
+    assert detect_periods("revenue in FY2024 vs 2025Q1") == ["2025Q1", "FY2024"]
+    assert detect_periods("fiscal year 2023 risks") == ["FY2023"]
+    assert detect_periods("What are the risks?") == []
+
+
+def test_detect_doc_type():
+    from sec_qa.rag import detect_doc_type
+    assert detect_doc_type("What did management say on the earnings call?") == "transcript"
+    assert detect_doc_type("Summarize risk factors in the 10-K") == "10-K"
+    assert detect_doc_type("10-K vs earnings call tone") is None
+    assert detect_doc_type("What is revenue?") is None
+
+
+def test_build_query_period_filter():
+    q = build_query("x", [0.1], 5, periods=["FY2024"])
+    assert {"terms": {"period": ["FY2024"]}} in q["query"]["bool"]["filter"]

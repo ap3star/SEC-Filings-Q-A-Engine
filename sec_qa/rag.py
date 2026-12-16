@@ -45,6 +45,31 @@ def detect_tickers(question: str) -> list[str]:
     return found
 
 
+_QUARTER = re.compile(r"\bQ([1-4])\s*(?:FY\s*)?'?(20\d{2})\b|\b(20\d{2})\s*Q([1-4])\b", re.I)
+_FY = re.compile(r"\bFY\s*'?(20\d{2})\b|\bfiscal\s+(?:year\s+)?(20\d{2})\b", re.I)
+_TRANSCRIPT = re.compile(r"earnings call|transcript|prepared remarks|conference call|\bQ&A session\b", re.I)
+_TENK = re.compile(r"\b10-?K\b|annual report|risk factors|\bitem\s+\d+[AB]?\b", re.I)
+
+
+def detect_periods(question: str) -> list[str]:
+    """Explicit period labels in the question, in index format ("2025Q2", "FY2025")."""
+    found = []
+    for m in _QUARTER.finditer(question):
+        q, y = (m.group(1), m.group(2)) if m.group(1) else (m.group(4), m.group(3))
+        found.append(f"{y}Q{q}")
+    for m in _FY.finditer(question):
+        found.append(f"FY{m.group(1) or m.group(2)}")
+    return list(dict.fromkeys(found))
+
+
+def detect_doc_type(question: str) -> str | None:
+    """"transcript" or "10-K" when the question clearly names one source type."""
+    t, k = bool(_TRANSCRIPT.search(question)), bool(_TENK.search(question))
+    if t == k:
+        return None
+    return "transcript" if t else "10-K"
+
+
 def format_passages(hits: list[dict]) -> str:
     return "\n\n".join(
         f"[{i}] ({h['ticker']} {h['doc_type']} {h['period']} {h['section']})\n{h['text']}"
@@ -58,7 +83,13 @@ def parse_citations(answer: str, n_passages: int) -> list[int]:
 
 
 def answer_question(question: str, k: int = 8) -> dict:
-    hits = search(question, k=k, tickers=detect_tickers(question) or None)
+    tickers = detect_tickers(question) or None
+    doc_type, periods = detect_doc_type(question), detect_periods(question) or None
+    hits = []
+    if doc_type or periods:
+        hits = search(question, k=k, tickers=tickers, doc_type=doc_type, periods=periods)
+    if not hits:  # no such filtered content indexed: fall back to the plain query
+        hits = search(question, k=k, tickers=tickers)
     llm = ChatOpenAI(model=CHAT_MODEL, temperature=0)
     msg = llm.invoke([
         ("system", SYSTEM),
