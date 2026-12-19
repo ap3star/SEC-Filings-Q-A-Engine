@@ -82,15 +82,37 @@ def parse_citations(answer: str, n_passages: int) -> list[int]:
     return sorted(n for n in nums if 1 <= n <= n_passages)
 
 
-def answer_question(question: str, k: int = 8) -> dict:
+def retrieve(question: str, k: int = 8, search_fn=search) -> list[dict]:
+    """Filtered hybrid retrieval; comparison questions get a balanced per-company quota.
+
+    With several companies named, one plain top-k can be dominated by a single
+    company, so each gets ceil(k / n) slots and the results are interleaved.
+    """
     tickers = detect_tickers(question) or None
     doc_type, periods = detect_doc_type(question), detect_periods(question) or None
-    hits = []
-    if doc_type or periods:
-        hits = search(question, k=k, tickers=tickers, doc_type=doc_type, periods=periods)
-    if not hits:  # no such filtered content indexed: fall back to the plain query
-        hits = search(question, k=k, tickers=tickers)
-    llm = ChatOpenAI(model=CHAT_MODEL, temperature=0)
+
+    def run(**kw) -> list[dict]:
+        hits = []
+        if doc_type or periods:
+            hits = search_fn(question, doc_type=doc_type, periods=periods, **kw)
+        return hits or search_fn(question, **kw)  # fall back to the plain query
+
+    if not tickers or len(tickers) == 1:
+        return run(k=k, tickers=tickers)
+    per = -(-k // len(tickers))
+    groups = [run(k=per, tickers=[t]) for t in tickers]
+    merged, seen = [], set()
+    for i in range(per):
+        for g in groups:
+            if i < len(g) and (key := g[i].get("text")) not in seen:
+                seen.add(key)
+                merged.append(g[i])
+    return merged[:k]
+
+
+def answer_question(question: str, k: int = 8) -> dict:
+    hits = retrieve(question, k)
+    llm = ChatOpenAI(model=CHAT_MODEL, temperature=0, max_retries=5)
     msg = llm.invoke([
         ("system", SYSTEM),
         ("human", f"Passages:\n{format_passages(hits)}\n\nQuestion: {question}"),

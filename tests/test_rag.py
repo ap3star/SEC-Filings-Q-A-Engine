@@ -53,3 +53,31 @@ def test_detect_doc_type():
 def test_build_query_period_filter():
     q = build_query("x", [0.1], 5, periods=["FY2024"])
     assert {"terms": {"period": ["FY2024"]}} in q["query"]["bool"]["filter"]
+
+
+def _fake_search(calls):
+    def fn(question, k=8, tickers=None, doc_type=None, periods=None):
+        calls.append((k, tickers, doc_type, periods))
+        t = (tickers or ["ALL"])[0]
+        return [{"ticker": t, "text": f"{t}-{i}"} for i in range(k)]
+    return fn
+
+
+def test_retrieve_balances_multi_company_questions():
+    from sec_qa.rag import retrieve
+    calls = []
+    hits = retrieve("Compare Apple and Microsoft risks", k=6, search_fn=_fake_search(calls))
+    assert [c[1] for c in calls] == [["AAPL"], ["MSFT"]]
+    assert [h["ticker"] for h in hits] == ["AAPL", "MSFT"] * 3
+
+
+def test_retrieve_single_company_and_filter_fallback():
+    from sec_qa.rag import retrieve
+    calls = []
+    inner = _fake_search(calls)
+
+    def fn(question, **kw):
+        return [] if kw.get("doc_type") else inner(question, **kw)
+
+    hits = retrieve("Apple earnings call outlook", k=4, search_fn=fn)
+    assert len(hits) == 4 and calls[-1][1] == ["AAPL"] and calls[-1][2] is None

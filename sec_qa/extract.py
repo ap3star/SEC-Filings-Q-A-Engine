@@ -118,7 +118,7 @@ def extract_company(ticker: str, retries: int = 2) -> FilingExtraction:
                 hits.append(h)
     passages = "\n\n".join(f"({h['doc_type']} {h['period']} {h['section']})\n{h['text']}"
                            for h in hits)
-    llm = ChatOpenAI(model=CHAT_MODEL, temperature=0).with_structured_output(FilingExtraction)
+    llm = ChatOpenAI(model=CHAT_MODEL, temperature=0, max_retries=5).with_structured_output(FilingExtraction)
     last: Exception | None = None
     for _ in range(retries + 1):
         try:

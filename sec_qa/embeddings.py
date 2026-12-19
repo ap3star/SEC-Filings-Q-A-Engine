@@ -8,7 +8,7 @@ _emb = None
 def embedder() -> OpenAIEmbeddings:
     global _emb
     if _emb is None:
-        _emb = OpenAIEmbeddings(model=EMBED_MODEL)
+        _emb = OpenAIEmbeddings(model=EMBED_MODEL, max_retries=6)
     return _emb
 
 
