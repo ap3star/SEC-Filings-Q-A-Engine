@@ -53,5 +53,5 @@ templates), each labeled with the expected ticker, form, and 10-K item.
 
 ## Status
 
-Minimal but functional. Extraction drops revenue/guidance items whose evidence quote is not verbatim in the retrieved passages (or whose amount is absent from its evidence). Known gaps: only the latest 10-K per company, no table-aware
+Minimal but functional. Extraction drops revenue/guidance items whose evidence quote is not verbatim in the retrieved passages (or whose amount is absent from its evidence). Questions about risk factors, legal proceedings, MD&A, or the business over-fetch and promote hits from the matching 10-K item. Known gaps: only the latest 10-K per company, no table-aware
 parsing of financial statements, no reranker. Questions naming several companies retrieve a balanced per-company quota; OpenAI calls retry on rate limits.

@@ -81,3 +81,32 @@ def test_retrieve_single_company_and_filter_fallback():
 
     hits = retrieve("Apple earnings call outlook", k=4, search_fn=fn)
     assert len(hits) == 4 and calls[-1][1] == ["AAPL"] and calls[-1][2] is None
+
+
+def test_detect_sections():
+    from sec_qa.rag import detect_sections
+    assert detect_sections("What risk factors does Apple disclose?") == ["Item 1A"]
+    assert detect_sections("Legal proceedings for Pfizer?") == ["Item 3"]
+    assert detect_sections("What does MD&A say drove changes in revenue?") == ["Item 7"]
+    assert detect_sections("Apple risks on the earnings call") == []
+    assert detect_sections("What is the dividend?") == []
+
+
+def test_rerank_by_section_is_soft_and_stable():
+    from sec_qa.rag import rerank_by_section
+    hits = [{"section": s, "n": i} for i, s in enumerate(["Item 7", "Item 1A", "Item 8", "Item 1A"])]
+    out = rerank_by_section(hits, ["Item 1A"], 3)
+    assert [h["n"] for h in out] == [1, 3, 0]
+    assert rerank_by_section(hits, [], 2) == hits[:2]
+
+
+def test_retrieve_promotes_wanted_section():
+    from sec_qa.rag import retrieve
+    calls = []
+
+    def fake(q, k=8, **kw):
+        calls.append(k)
+        return [{"section": "Item 7", "text": "a"}, {"section": "Item 1A", "text": "b"}][:k]
+
+    out = retrieve("What risk factors does Apple disclose?", k=1, search_fn=fake)
+    assert calls == [2] and out[0]["section"] == "Item 1A"

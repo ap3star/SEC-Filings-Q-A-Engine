@@ -70,6 +70,35 @@ def detect_doc_type(question: str) -> str | None:
     return "transcript" if t else "10-K"
 
 
+_SECTION_CUES = [
+    ("Item 1A", re.compile(r"risk factors?|\brisks?\b|\bexposed to\b", re.I)),
+    ("Item 3", re.compile(r"legal proceedings?|litigation|lawsuits?", re.I)),
+    ("Item 7", re.compile(r"\bMD&A\b|management'?s discussion|results of operations|"
+                          r"liquidity|what drove|drove changes", re.I)),
+    ("Item 1", re.compile(r"\bbusiness (?:overview|model)\b|main products|"
+                          r"\bsegments?\b|what does \w+ (?:do|sell)", re.I)),
+]
+
+
+def detect_sections(question: str) -> list[str]:
+    """10-K items the question is clearly about ("Item 1A" for risk questions, ...)."""
+    if detect_doc_type(question) == "transcript":
+        return []
+    return [item for item, rx in _SECTION_CUES if rx.search(question)]
+
+
+def rerank_by_section(hits: list[dict], sections: list[str], k: int) -> list[dict]:
+    """Stable-promote hits from the wanted 10-K items, then truncate to k.
+
+    Soft preference only: other hits still fill remaining slots, so a wrong guess
+    never empties the context.
+    """
+    if not sections:
+        return hits[:k]
+    want = set(sections)
+    return sorted(hits, key=lambda h: h.get("section") not in want)[:k]
+
+
 def format_passages(hits: list[dict]) -> str:
     return "\n\n".join(
         f"[{i}] ({h['ticker']} {h['doc_type']} {h['period']} {h['section']})\n{h['text']}"
@@ -91,6 +120,9 @@ def retrieve(question: str, k: int = 8, search_fn=search) -> list[dict]:
     tickers = detect_tickers(question) or None
     doc_type, periods = detect_doc_type(question), detect_periods(question) or None
 
+    sections = detect_sections(question)
+    fetch = k * 2 if sections else k  # over-fetch so promotion has candidates
+
     def run(**kw) -> list[dict]:
         hits = []
         if doc_type or periods:
@@ -98,9 +130,10 @@ def retrieve(question: str, k: int = 8, search_fn=search) -> list[dict]:
         return hits or search_fn(question, **kw)  # fall back to the plain query
 
     if not tickers or len(tickers) == 1:
-        return run(k=k, tickers=tickers)
+        return rerank_by_section(run(k=fetch, tickers=tickers), sections, k)
     per = -(-k // len(tickers))
-    groups = [run(k=per, tickers=[t]) for t in tickers]
+    groups = [rerank_by_section(run(k=per * 2 if sections else per, tickers=[t]), sections, per)
+              for t in tickers]
     merged, seen = [], set()
     for i in range(per):
         for g in groups:
