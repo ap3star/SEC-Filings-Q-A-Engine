@@ -16,3 +16,4 @@ EMBED_DIM = 1536
 ES_URL = os.getenv("ELASTICSEARCH_URL", "http://localhost:9200")
 ES_INDEX = os.getenv("ES_INDEX", "sec_filings")
 SEC_USER_AGENT = os.getenv("SEC_USER_AGENT", "sec-qa research contact@example.com")
+RERANK = os.getenv("RERANK", "0").lower() in ("1", "true", "yes")

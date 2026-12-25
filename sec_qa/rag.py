@@ -1,10 +1,12 @@
 """Retrieve passages and answer with inline [n] citations."""
+import json
+import logging
 import re
 
 from langchain_openai import ChatOpenAI
 
 from .companies import COMPANIES
-from .config import CHAT_MODEL
+from .config import CHAT_MODEL, RERANK
 from .store import search
 
 SYSTEM = (
@@ -99,6 +101,54 @@ def rerank_by_section(hits: list[dict], sections: list[str], k: int) -> list[dic
     return sorted(hits, key=lambda h: h.get("section") not in want)[:k]
 
 
+log = logging.getLogger(__name__)
+
+RERANK_PROMPT = (
+    "Rate how useful each passage is for answering the question, 0 (irrelevant) to 10 "
+    "(directly answers). Reply with ONLY a JSON array of {n} integers, one per passage, in order."
+)
+
+
+def parse_scores(raw: str, n: int) -> list[float] | None:
+    """Parse a JSON array of n numbers from an LLM reply; None if malformed."""
+    m = re.search(r"\[[^\[\]]*\]", raw or "")
+    if not m:
+        return None
+    try:
+        vals = json.loads(m.group(0))
+        if len(vals) == n and all(isinstance(v, (int, float)) for v in vals):
+            return [float(v) for v in vals]
+    except (ValueError, TypeError):
+        pass
+    return None
+
+
+def llm_scores(question: str, hits: list[dict]) -> list[float] | None:
+    llm = ChatOpenAI(model=CHAT_MODEL, temperature=0, max_retries=5)
+    passages = "\n\n".join(f"[{i}] {h['text'][:1200]}" for i, h in enumerate(hits, 1))
+    msg = llm.invoke([("system", RERANK_PROMPT.format(n=len(hits))),
+                      ("human", f"Question: {question}\n\nPassages:\n{passages}")])
+    return parse_scores(msg.content, len(hits))
+
+
+def rerank(question: str, hits: list[dict], k: int, score_fn=llm_scores) -> list[dict]:
+    """Reorder candidates by LLM relevance score (stable on ties), then keep k.
+
+    Any scorer failure or malformed reply falls back to the retrieval order.
+    """
+    if len(hits) <= 1:
+        return hits[:k]
+    try:
+        scores = score_fn(question, hits)
+    except Exception:  # network/API errors must never break answering
+        log.warning("rerank failed; keeping retrieval order", exc_info=True)
+        scores = None
+    if not scores or len(scores) != len(hits):
+        return hits[:k]
+    order = sorted(range(len(hits)), key=lambda i: -scores[i])
+    return [hits[i] for i in order[:k]]
+
+
 def format_passages(hits: list[dict]) -> str:
     return "\n\n".join(
         f"[{i}] ({h['ticker']} {h['doc_type']} {h['period']} {h['section']})\n{h['text']}"
@@ -143,8 +193,12 @@ def retrieve(question: str, k: int = 8, search_fn=search) -> list[dict]:
     return merged[:k]
 
 
-def answer_question(question: str, k: int = 8) -> dict:
-    hits = retrieve(question, k)
+def answer_question(question: str, k: int = 8, rerank_fn=None) -> dict:
+    if rerank_fn is None and RERANK:
+        rerank_fn = rerank
+    hits = retrieve(question, k * 2 if rerank_fn else k)
+    if rerank_fn:
+        hits = rerank_fn(question, hits, k)
     llm = ChatOpenAI(model=CHAT_MODEL, temperature=0, max_retries=5)
     msg = llm.invoke([
         ("system", SYSTEM),

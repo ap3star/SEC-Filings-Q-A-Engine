@@ -54,4 +54,4 @@ templates), each labeled with the expected ticker, form, and 10-K item.
 ## Status
 
 Minimal but functional. Extraction drops revenue/guidance items whose evidence quote is not verbatim in the retrieved passages (or whose amount is absent from its evidence). Questions about risk factors, legal proceedings, MD&A, or the business over-fetch and promote hits from the matching 10-K item. Known gaps: only the latest 10-K per company, no table-aware
-parsing of financial statements, no reranker. Questions naming several companies retrieve a balanced per-company quota; OpenAI calls retry on rate limits.
+parsing of financial statements, reranking is opt-in (`RERANK=1`: an LLM scores 2k candidates and keeps the best k; falls back to retrieval order on any failure) and not yet evaluated live. Questions naming several companies retrieve a balanced per-company quota; OpenAI calls retry on rate limits.

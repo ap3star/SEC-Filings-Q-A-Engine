@@ -110,3 +110,29 @@ def test_retrieve_promotes_wanted_section():
 
     out = retrieve("What risk factors does Apple disclose?", k=1, search_fn=fake)
     assert calls == [2] and out[0]["section"] == "Item 1A"
+
+
+def test_parse_scores():
+    from sec_qa.rag import parse_scores
+    assert parse_scores("Scores: [3, 9, 1.5]", 3) == [3.0, 9.0, 1.5]
+    assert parse_scores("[1, 2]", 3) is None
+    assert parse_scores("no json", 2) is None
+    assert parse_scores('["a", "b"]', 2) is None
+
+
+def test_rerank_orders_by_score_stably_and_truncates():
+    from sec_qa.rag import rerank
+    hits = [{"text": t} for t in "abcd"]
+    out = rerank("q", hits, 3, score_fn=lambda q, h: [1, 9, 9, 5])
+    assert [h["text"] for h in out] == ["b", "c", "d"]
+
+
+def test_rerank_falls_back_on_error_or_bad_scores():
+    from sec_qa.rag import rerank
+    hits = [{"text": t} for t in "abc"]
+
+    def boom(q, h):
+        raise RuntimeError("api down")
+    assert [h["text"] for h in rerank("q", hits, 2, score_fn=boom)] == ["a", "b"]
+    assert [h["text"] for h in rerank("q", hits, 2, score_fn=lambda q, h: [1])] == ["a", "b"]
+    assert [h["text"] for h in rerank("q", hits, 2, score_fn=lambda q, h: None)] == ["a", "b"]
